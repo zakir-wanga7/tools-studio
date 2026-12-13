@@ -239,6 +239,16 @@ async function stepDraft(job, E, research) {
   });
   scenes.forEach((s, i) => { s.index = i + 1; s.words = words(s.text); });
 
+    // عنوان الكارت لازم يتغير من مشهد لمشهد — التكرار بيكسر الفيديو
+  const titles = scenes.map((s) => (s.cardTitle || '').trim());
+  for (let i = 1; i < titles.length; i++) {
+    if (titles[i] && titles[i] === titles[i - 1]) {
+      const wordsArr = (scenes[i].text || '').split(/\s+/).filter((w) => w.length > 4);
+      scenes[i].cardTitle = (wordsArr.slice(0, 2).join(' ') || titles[i] + ' ' + (i + 1)).slice(0, 26);
+      E.chat(A, `عنوان الكارت مكرر في مشهد ${i + 1}، غيّرته لـ«${scenes[i].cardTitle}».`);
+    }
+  }
+
   const totalWords = scenes.reduce((a, s) => a + s.words, 0);
   E.chat(A, `مسودة أولى: ${scenes.length} مشاهد، ${totalWords} كلمة، حوالي ${Math.round(totalWords / WORDS_PER_SEC)} ثانية.`);
   E.chat(A, `هوك + ${picked.length} جمل من المصدر + ختام. مستني رأي الناقد قبل أي صور.`);
@@ -398,7 +408,7 @@ async function stepCritique(job, E, draft, research) {
   fs.writeFileSync(path.join(job.dir, 'script', 'script.md'), scriptMd, 'utf8');
 
   E.status(A, 'done', 1);
-  return { scenes, totalWords, revisions, verifiedFacts: `${ok}/${facts.length}` };
+return { scenes, totalWords, revisions, verifiedFacts: `${ok}/${facts.length}` };
 }
 
 // ---------- 4) صور حقيقية ----------
@@ -619,6 +629,7 @@ async function stepImages(job, E, script) {
   else E.chat(A, `عندي ${pool.length} صورة مجانية مرشحة. هطابق كل جملة بوصف كل صورة بالمعنى، مش بالكلمات المشتركة.`);
 
   const scenes = script.scenes;
+  for (let i = pool.length - 1; i >= 0; i--) if (isBadStill(pool[i])) pool.splice(i, 1);
   const byId = new Map(pool.map((p) => [p.title, p]));
 
   // المشاهد الوسطانية بس هي اللي بنطابقها؛ الفاتحة والخاتمة ليهم قاعدة تحريرية
@@ -629,7 +640,7 @@ async function stepImages(job, E, script) {
     try {
       const res = await runPy('match.py', {
         scenes: middle.map((i) => ({ text: scenes[i].text })),
-        candidates: pool.map((c) => ({ id: c.title, title: c.title, caption: c.caption || '', desc: c.desc || '' })),
+        candidates: pool.filter((c) => !isBadStill(c)).map((c) => ({ id: c.title, title: c.title, caption: c.caption || '', desc: c.desc || '' })),
         min_score: 0.3,
       });
       for (const a of (res.assign || [])) assignBy.set(middle[a.scene], { id: a.id, score: a.score });
@@ -640,7 +651,13 @@ async function stepImages(job, E, script) {
     }
   }
 
-  const cleanName = (t) => t.replace(/^(File|ملف):\s*/i, '').replace(/\.[a-z]{3,4}$/i, '').replace(/_/g, ' ');
+  // الخرايط والرسومات التوضيحية مش بتصلح خلفية لكارت فيه عنوان — بتبقى زحمة وغير مقروءة
+function isBadStill(c) {
+  const t = `${c.title || ''} ${c.caption || ''} ${c.desc || ''}`;
+  return /(map|maps|خريطة|خرائط|diagram|chart|plan of|atlas|locator|topograph)/i.test(t);
+}
+
+const cleanName = (t) => t.replace(/^(File|ملف):\s*/i, '').replace(/\.[a-z]{3,4}$/i, '').replace(/_/g, ' ');
 
   const credits = [];
   const pickedSoFar = [];
