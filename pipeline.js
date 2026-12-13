@@ -653,6 +653,10 @@ async function stepImages(job, E, script) {
 
   // الخرايط والرسومات التوضيحية مش بتصلح خلفية لكارت فيه عنوان — بتبقى زحمة وغير مقروءة
 function isBadStill(c) {
+  // عنوان/وصف فيه كلام لاتيني كتير = غالبًا غلاف كتاب أو خريطة أو رسم فيه نص كبير
+  const meta = `${c.title || ''} ${c.caption || ''} ${c.desc || ''}`;
+  const latinWords = (meta.match(/[A-Za-z]{3,}/g) || []).length;
+  if (latinWords >= 4) return true;
   const t = `${c.title || ''} ${c.caption || ''} ${c.desc || ''}`;
   return /(map|maps|خريطة|خرائط|diagram|chart|plan of|atlas|locator|topograph|family tree|tree of|genealog|شجرة|سلسلة نسب|timeline|table|tableau chronologique|pedigree|coat of arms|شعار)/i.test(t);
 }
