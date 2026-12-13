@@ -61,8 +61,10 @@ def scrim(img, h_frac=0.42, strength=215, from_bottom=True):
     span = int(h * h_frac)
     for i in range(span):
         t = i / max(span - 1, 1)
+        # التدرج لازم يبقى أقوى عند حرف الصورة ويخفّ لجوه، وإلا يبان خط قطع حاد
+        k = t if from_bottom else (1.0 - t)
         y = (h - span + i) if from_bottom else i
-        d.line([(0, y), (w, y)], fill=int(strength * (t ** 1.4)))
+        d.line([(0, y), (w, y)], fill=int(strength * (k ** 1.4)))
     img.paste(Image.new("RGB", (w, h), (4, 6, 12)), (0, 0), layer)
     return img
 

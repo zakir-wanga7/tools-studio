@@ -163,3 +163,60 @@ h1{font-family:"Noto Kufi Arabic",sans-serif;font-size:19px;margin:0}
 .vtool:hover{border-color:#3b4d6b}
 .vtool b{font-size:13px}
 .vtool i{font-size:11px;color:#93a4bd;font-style:normal}
+
+/* ================= فقاعات الكلام فوق المكاتب ================= */
+.bubble{
+  position:absolute;left:0;top:0;max-width:150px;padding:6px 9px;
+  background:rgba(9,13,20,.94);border:1px solid color-mix(in srgb, var(--c) 55%, #2a3446);
+  border-radius:11px;color:#e8eefa;font-size:10.5px;line-height:1.45;text-align:right;
+  opacity:0;transform-origin:bottom center;pointer-events:none;z-index:5;
+  transition:opacity .25s ease;
+  box-shadow:0 8px 18px rgba(0,0,0,.6), 0 0 0 1px rgba(0,0,0,.35);
+  translate:-50% -100%;
+}
+.bubble.on{opacity:1}
+.bubble:after{
+  content:"";position:absolute;bottom:-6px;left:50%;margin-left:-5px;width:10px;height:10px;
+  background:rgba(9,13,20,.94);border-right:1px solid color-mix(in srgb, var(--c) 55%, #2a3446);
+  border-bottom:1px solid color-mix(in srgb, var(--c) 55%, #2a3446);
+  transform:rotate(45deg);
+}
+.actor.handoff{opacity:.8;border-style:dashed}
+.plate.handoff i{color:#c9b28f}
+.modal .hd span{color:#c9b28f}
+@media (max-width:420px){
+  .bubble{max-width:118px;font-size:9.5px;padding:5px 7px;border-radius:9px}
+}
+
+/* ================= موبايل ٣٩٠ ================= */
+@media (max-width:430px){
+  .app{height:auto;min-height:100vh;padding:10px 12px 20px;gap:9px}
+  .top{flex-wrap:wrap;gap:8px}
+  h1{font-size:16px}
+  .brand p{font-size:10.5px;line-height:1.5}
+  .logo{width:34px;height:34px;font-size:15px;border-radius:11px}
+  .topside{gap:7px}
+  .state{font-size:11px;padding:6px 10px}
+  .btn2{font-size:11.5px;padding:7px 11px}
+  .composer{flex-wrap:wrap;gap:7px}
+  .composer select{flex:1 1 100%;height:38px;order:1}
+  .composer input{flex:1 1 100%;order:2;padding:11px 13px;font-size:13.5px}
+  .composer button{flex:1 1 100%;order:3;padding:12px 0;font-size:13.5px}
+  .room{height:min(44vh,340px);border-radius:14px}
+  .grid{grid-template-columns:1fr;gap:10px}
+  .panel.chat{height:300px}
+  .panel.out{height:auto;max-height:360px}
+  .outbody{max-height:320px}
+  .vidwrap video{height:200px}
+  .vtool{flex:1 1 47%}
+  .vtool b{font-size:12px}
+  .vtool i{font-size:10px}
+  .modal .mcard{max-width:94vw;max-height:82vh;overflow:auto}
+}
+@media (max-width:430px){
+  .plate{width:74px;left:-37px;font-size:10px}
+  .plate b{font-size:11px}
+  .plate i{font-size:9.5px}
+}
+.bubble{max-width:132px;font-size:10px;line-height:1.5}
+@media (max-width:430px){.bubble{max-width:126px;font-size:10px}}

@@ -237,6 +237,14 @@ async function stepResearch(job, E) {
 }
 
 // ---------- 2) مسودة ----------
+// عنوان الكارت لازم ينتهي بكلمة معنى، مش بحرف ربط
+const TITLE_TAIL = new Set(['أو','و','من','في','على','عن','إلى','مع','التي','الذي','اللي','كان','كانت','كما','بين','بعد','قبل','حيث','وهو','وهي','ثم','لكن','أن','إن','قد','هو','هي','ما','لا','بل']);
+function tidyTitle(t) {
+  const parts = String(t || '').trim().split(/\s+/);
+  while (parts.length > 1 && TITLE_TAIL.has(parts[parts.length - 1])) parts.pop();
+  return parts.join(' ');
+}
+
 async function stepDraft(job, E, research) {
   const A = 'writer';
   E.status(A, 'working', 0.1);
@@ -267,7 +275,7 @@ async function stepDraft(job, E, research) {
   });
   picked.forEach((s) => {
     scenes.push({
-      text: s.text, kind: 'fact', cardTitle: s.text.replace(/^[وف]\s+/, '').split(/\s+/).slice(0, 6).join(' '),
+      text: s.text, kind: 'fact', cardTitle: tidyTitle(s.text.replace(/^[وف]\s+/, '').split(/\s+/).slice(0, 6).join(' ')),
       sourceTitle: s.sourceTitle, sourceUrl: s.sourceUrl, origin: s.text,
     });
   });
@@ -721,6 +729,8 @@ function isBadStill(c) {
   // وساعتها نص كبير بيبان فوق الكارت. (فلتر الكلمات اللاتيني كان بيرفض أغلب الصور، فاتشال.)
   const title = String(c.title || '').replace(/^(File|ملف):\s*/i, '');
   if (/(cover|couverture|book|livre|page|scan|planche|tome|edition|édition|atlas|carte|affiche|poster|stamp|banknote|manuscript|مخطوط|غلاف)/i.test(title)) return true;
+  // نقوش وألواح وبرديات وعملات: نص محفور كبير بيبوّظ الكارت
+  if (/(inscription|inscriptions|epigraph|st[èe]le|stela|papyrus|papyri|ostracon|tablet|plaque|epitaph|denarius|coin|coins|نقش|نقوش|لوح|ألواح|بردية|برديات|عملة|عملات|نقود)/i.test(title)) return true;
   const t = `${c.title || ''} ${c.caption || ''} ${c.desc || ''}`;
   return /(map|maps|خريطة|خرائط|diagram|chart|plan of|atlas|locator|topograph|family tree|tree of|genealog|شجرة|سلسلة نسب|timeline|table|tableau chronologique|pedigree|coat of arms|شعار)/i.test(t);
 }
@@ -742,9 +752,11 @@ const cleanName = (t) => t.replace(/^(File|ملف):\s*/i, '').replace(/\.[a-z]{3
       if (picked) E.chat(A, `مشهد 1 (الفاتحة): «${cleanName(picked.title)}» — صورة المقالة الرئيسية.`);
     } else if (s.kind === 'outro') {
       const good = pickedSoFar.filter((p) => !isBadStill(p));
-      const prev = good[good.length - 1] || pickedSoFar[pickedSoFar.length - 1] || pool.find((p) => !isBadStill(p)) || null;
+      const lastTitle = pickedSoFar.length ? pickedSoFar[pickedSoFar.length - 1].title : null;
+      // نختار صورة من الفيديو بس مش آخر واحدة، عشان الخاتمة ما تبقاش تكرار للمشهد اللي قبلها
+      const prev = good.find((p) => p.title !== lastTitle) || good[good.length - 1] || pickedSoFar[0] || pool.find((p) => !isBadStill(p)) || null;
       if (prev) {
-        picked = Object.assign({}, prev, { zoom: 1.25, shift: 0.18, reused: true });
+        picked = Object.assign({}, prev, { zoom: 1.3, shift: 0.1, reused: true });
         E.chat(A, 'مشهد الخاتمة: صورة قوية من الفيديو بكروب مختلف.');
       }
     } else {

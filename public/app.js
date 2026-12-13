@@ -21,8 +21,12 @@ function el(tag, cls, html) {
 }
 
 // ================= الغرفة (إيزومترك) =================
-const ISO = { T: 55, K: 0.22, X: 0.866, RW: 18, RD: 6, WALL: 1.45 };
-let LAYOUT = { seats: [], tea: { x: 0.85, y: 4.55 }, wc: { x: 15.4, y: 0.55 } };
+// على الموبايل الغرفة بتضيق وتتطول عشان المكاتب تفضل مقروءة
+const MOBILE = typeof window !== 'undefined' && window.matchMedia('(max-width:430px)').matches;
+const ISO = MOBILE
+  ? { T: 34, K: 0.26, X: 0.866, RW: 8.4, RD: 7.6, WALL: 1.2 }
+  : { T: 55, K: 0.22, X: 0.866, RW: 18, RD: 6, WALL: 1.45 };
+let LAYOUT = { seats: [], tea: MOBILE ? { x: 0.9, y: 6.2 } : { x: 0.85, y: 4.55 }, wc: { x: ISO.RW - 2.4, y: 0.45 } };
 
 function P(x, y, z = 0) {
   return [(x - y) * ISO.X * ISO.T, (x + y) * ISO.K * ISO.T - z * ISO.T];
@@ -42,17 +46,51 @@ function box(x, y, w, d, h, top, front, side, extraTop = '') {
 }
 
 function deskPositions(n) {
-  // صف واحد ورا بعضه: أوضح في الإيزومترك وأقل زحمة
-  const step = n > 6 ? 2.15 : 2.45;
-  const startX = n > 6 ? 1.5 : 2.2;
-  return Array.from({ length: n }, (_, i) => ({ x: startX + i * step, y: 2.3 }));
+  // الموبايل: صفوف قصيرة (٣ في الصف) عشان المكاتب تبان كبيرة
+  if (MOBILE) {
+    const perRow = n > 6 ? 3 : 2;
+    const step = (ISO.RW - 2.9) / Math.max(perRow - 1, 1);
+    const startX = 1.35;
+    return Array.from({ length: n }, (_, i) => {
+      const row = Math.floor(i / perRow), col = i % perRow;
+      return { x: startX + col * step, y: 1.15 + row * 2.15 };
+    });
+  }
+  // صف واحد لو الأدوات قليلة، وصفّين لو زادت عشان تفضل جوه الأرضية
+  if (n <= 7) {
+    const step = n > 6 ? 2.3 : 2.45;
+    const startX = n > 6 ? 1.6 : 2.2;
+    return Array.from({ length: n }, (_, i) => ({ x: startX + i * step, y: 2.3 }));
+  }
+  const perRow = Math.ceil(n / 2);
+  const step = Math.min(2.45, (ISO.RW - 2.4) / Math.max(perRow - 1, 1));
+  const startX = (ISO.RW - (perRow - 1) * step) / 2;
+  return Array.from({ length: n }, (_, i) => {
+    const row = i < perRow ? 0 : 1;
+    const col = row === 0 ? i : i - perRow;
+    return { x: startX + col * step, y: row === 0 ? 1.45 : 4.15 };
+  });
 }
 
 function statusOf(t) {
+  if (t.handoff) return { cls: 'handoff', label: 'عن طريق الرئيس' };
   if (!t.wired) return { cls: 'unwired', label: 'مسجلة بس' };
   const st = (job && job.agents && job.agents[t.id]) || { status: 'idle' };
   const labels = { idle: 'فاضي', working: 'شغال', done: 'خلص', error: 'وقع' };
   return { cls: st.status, label: labels[st.status] || st.status };
+}
+
+const lastSaid = Object.create(null);
+function setBubble(id, text) {
+  lastSaid[id] = text;
+  const b = document.querySelector(`.bubble[data-agent="${id}"]`);
+  if (!b) return;
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  b.textContent = t.length > 78 ? `${t.slice(0, 76)}…` : t;
+  document.querySelectorAll('.bubble.on').forEach((o) => { if (o !== b) o.classList.remove('on'); });
+  b.classList.add('on');
+  clearTimeout(b._t);
+  b._t = setTimeout(() => b.classList.remove('on'), 12000);
 }
 
 function renderRoom() {
@@ -70,22 +108,27 @@ function renderRoom() {
   items.push({ svg: wallBack + wallSide + wallTop + floor, depth: -100 });
 
   // سجادة
-  items.push({ svg: poly([[1.2, 1.6], [17.2, 1.6], [17.6, 4.6], [1.6, 4.6]], '#1a2333', 'opacity=".8"'), depth: -50 });
+  items.push({ svg: poly(MOBILE
+    ? [[0.8, 0.9], [ISO.RW - 0.5, 0.9], [ISO.RW - 0.2, ISO.RD - 0.5], [0.6, ISO.RD - 0.5]]
+    : [[1.2, 1.6], [17.2, 1.6], [17.6, 4.6], [1.6, 4.6]], '#1a2333', 'opacity=".8"'), depth: -50 });
 
   // مكتبة على الحيطة الشمالية
-  const shelf = box(0.4, 0, 2.2, 0.55, 1.05, '#3a2f26', '#2a2119', '#221a13');
+  const shelf = box(MOBILE ? 5.5 : 0.4, 0, MOBILE ? 0.4 : 2.2, 0.55, 1.05, '#3a2f26', '#2a2119', '#221a13');
   let books = '';
   for (let i = 0; i < 9; i++) {
-    const bx = 0.55 + (i % 5) * 0.4;
+    const bx = (MOBILE ? 5.65 : 0.55) + (i % 5) * 0.4;
     const bz = 0.18 + Math.floor(i / 5) * 0.42;
     books += poly([[bx, 0.06, bz], [bx + 0.22, 0.06, bz], [bx + 0.22, 0.06, bz + 0.3], [bx, 0.06, bz + 0.3]], ['#8b5e3c', '#4c7a8a', '#7a4b6b', '#5b7a4c', '#8a7a3c'][i % 5], 'opacity=".9"');
   }
   items.push({ svg: shelf.svg + books, depth: 0.5 });
 
   // شاشة كبيرة على الحيطة (لوحة عرض)
-  let board = poly([[6.0, 0.02, 0.45], [10.4, 0.02, 0.45], [10.4, 0.02, 1.3], [6.0, 0.02, 1.3]], '#0d1622', 'stroke="#2b3d57" stroke-width="1.5"');
-  for (let i = 0; i < 4; i++) {
-    board += poly([[6.35 + i * 1.05, 0.02, 0.62], [7.05 + i * 1.05, 0.02, 0.62], [7.05 + i * 1.05, 0.02, 1.12], [6.35 + i * 1.05, 0.02, 1.12]], ['#1d4f6b', '#1b5f5a', '#4a3a6b', '#5a4a1b'][i], 'opacity=".8"');
+  const bX = MOBILE ? 1.6 : 6.0, bW = MOBILE ? 3.6 : 4.4;
+  let board = poly([[bX, 0.02, 0.45], [bX + bW, 0.02, 0.45], [bX + bW, 0.02, 1.3], [bX, 0.02, 1.3]], '#0d1622', 'stroke="#2b3d57" stroke-width="1.5"');
+  const cols = MOBILE ? 3 : 4;
+  for (let i = 0; i < cols; i++) {
+    const cw = (bW - 0.35) / cols, x0 = bX + 0.2 + i * cw;
+    board += poly([[x0, 0.02, 0.62], [x0 + cw - 0.12, 0.02, 0.62], [x0 + cw - 0.12, 0.02, 1.12], [x0, 0.02, 1.12]], ['#1d4f6b', '#1b5f5a', '#4a3a6b', '#5a4a1b'][i], 'opacity=".8"');
   }
   items.push({ svg: board, depth: 1 });
 
@@ -108,7 +151,8 @@ function renderRoom() {
   items.push({ svg: tea.svg + cups + kettle.svg + teaLabel, depth: LAYOUT.tea.x + LAYOUT.tea.y });
 
   // زرع في الأركان
-  [[3.1, 5.55], [11.9, 5.35], [16.9, 0.8]].forEach(([px, py]) => {
+  const plants = MOBILE ? [[ISO.RW - 0.9, 0.9], [0.9, ISO.RD - 0.7]] : [[3.1, 5.55], [11.9, 5.35], [16.9, 0.8]];
+  plants.forEach(([px, py]) => {
     const pot = box(px - 0.22, py - 0.22, 0.44, 0.44, 0.35, '#4a3a2a', '#33281d', '#2a2016');
     const leaf = `<ellipse cx="${P(px, py, 0.75)[0]}" cy="${P(px, py, 0.75)[1]}" rx="14" ry="11" fill="#2f6b4f" opacity=".95"/>
       <ellipse cx="${P(px - 0.18, py + 0.12, 0.95)[0]}" cy="${P(px - 0.18, py + 0.12, 0.95)[1]}" rx="9" ry="7" fill="#3d8560" opacity=".9"/>`;
@@ -181,6 +225,16 @@ function renderRoom() {
     p.title = 'اضغط تشوف رأي الأداة فيها';
     p.addEventListener('click', () => openTool(t.id));
     plates.appendChild(p);
+
+    // فقاعة كلام فوق المكتب: آخر حاجة الأداة قالتها بتطلع من مكانها
+    const bPos = P(s.x + 0.75, s.y + 0.15, 1.5);
+    const b = el('div', 'bubble');
+    b.dataset.agent = t.id;
+    b.style.transform = `translate(${bPos[0] - minX}px, ${bPos[1] - minY}px)`;
+    b.style.setProperty('--c', t.color || '#8899aa');
+    actors.appendChild(b);
+    const said = lastSaid[t.id];
+    if (said) setBubble(t.id, said);
   });
   applyAway();
   fitRoom();
@@ -199,6 +253,7 @@ function openTool(id) {
     ${t.free ? `<p><span>المجاني:</span> ${t.free}</p>` : ''}
     ${t.ageCard ? `<p><span>السن/البطاقة:</span> ${t.ageCard}</p>` : ''}
     ${t.verdict ? `<p class="vd"><span>رأيي فيها:</span> ${t.verdict}</p>` : ''}
+    ${t.handoff ? `<p class="hd"><span>التنفيذ:</span> ${t.handoff}</p>` : ''}
     ${t.official ? `<p><a href="${t.official}" target="_blank" rel="noopener">الموقع الرسمي</a></p>` : ''}
   </div>`;
   m.hidden = false;
@@ -336,6 +391,12 @@ function renderOut() {
   $('#outstate').textContent = job ? `${job.topic}${job.channel ? ' · ' + ((CHANNELS[job.channel] || {}).name || job.channel) : ''}` : '';
 }
 
+function hydrateSaid() {
+  for (const k of Object.keys(lastSaid)) delete lastSaid[k];
+  if (!job) return;
+  for (const e of job.events) if (e.type === 'chat' && e.agent) lastSaid[e.agent] = e.text;
+}
+
 function hydrateAway() {
   away.clear();
   if (!job) return;
@@ -344,6 +405,7 @@ function hydrateAway() {
 }
 
 function renderAll() {
+  hydrateSaid();
   hydrateAway();
   renderRoom();
   renderState();
@@ -360,6 +422,7 @@ function applyEvent(ev) {
     renderState();
   } else if (ev.type === 'chat' || ev.type === 'system') {
     job.events.push(ev);
+    if (ev.type === 'chat' && ev.agent) setBubble(ev.agent, ev.text);
     const box = $('#msgs');
     if (box.querySelector('.empty')) box.innerHTML = '';
     addMsg(ev);
@@ -384,6 +447,7 @@ function applyEvent(ev) {
 }
 
 function attach(id) {
+  if (params.get('nofeed')) return;
   if (es) { es.close(); es = null; }
   es = new EventSource(`/api/job/${id}/events`);
   es.onmessage = (m) => { try { applyEvent(JSON.parse(m.data)); } catch {} };
@@ -499,9 +563,16 @@ function fitRoom() {
   const h = parseFloat(scene.style.height) || 0;
   if (!w) return;
   const avail = Math.max(240, room.clientWidth - 16);
-  const s = Math.min(1, avail / w);
+  const availH = Math.max(200, room.clientHeight - 12);
+  const s = Math.min(1, avail / w, availH / h);
   scene.style.transform = `translateX(-50%) scale(${s})`;
   scene.style.transformOrigin = 'top center';
+  // الكلام واللوحات بحجم ثابت: بنعكس التصغير عشان يفضل يتقرأ على الموبايل
+  const inv = s > 0 ? Math.min(1 / s, 1.5) : 1;
+  scene.querySelectorAll('.bubble').forEach((n) => {
+    if (!n._base) n._base = n.style.transform;
+    n.style.transform = `${n._base} scale(${inv})`;
+  });
   room.style.height = `${Math.max(220, Math.min(446, h * s + 18))}px`;
 }
 window.addEventListener('resize', () => fitRoom());
