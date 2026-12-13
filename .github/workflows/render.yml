@@ -4,17 +4,45 @@ on:
     inputs:
       topic:
         description: 'الموضوع'
-        required: true
+        required: false
+        type: string
+      channel:
+        description: 'قناة البث (ntfy)'
+        required: false
         type: string
   repository_dispatch:
     types: [render]
+  schedule:
+    - cron: '*/5 * * * *'
 permissions:
   contents: write
 concurrency:
   group: render
   cancel-in-progress: false
 jobs:
+  pick:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.pick.outputs.go }}
+      topic: ${{ steps.pick.outputs.topic }}
+      channel: ${{ steps.pick.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pick
+        env:
+          IN_TOPIC: ${{ github.event.inputs.topic || github.event.client_payload.topic }}
+          IN_CHANNEL: ${{ github.event.inputs.channel || github.event.client_payload.channel }}
+        run: |
+          if [ -n "$IN_TOPIC" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+            echo "topic=$IN_TOPIC" >> "$GITHUB_OUTPUT"
+            echo "channel=${IN_CHANNEL:-tools-room-live}" >> "$GITHUB_OUTPUT"
+          else
+            python3 .github/pick.py
+          fi
   build:
+    needs: pick
+    if: needs.pick.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -30,7 +58,8 @@ jobs:
         run: pip3 install --quiet --break-system-packages pillow edge-tts fastembed
       - name: تشغيل الغرفة
         env:
-          TOPIC: ${{ github.event.inputs.topic || github.event.client_payload.topic }}
+          TOPIC: ${{ needs.pick.outputs.topic }}
+          CHANNEL: ${{ needs.pick.outputs.channel }}
         run: node run-job.js "$TOPIC"
       - name: نشر النتيجة
         run: python3 .github/publish.py
