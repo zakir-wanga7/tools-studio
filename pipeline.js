@@ -112,6 +112,27 @@ async function mediaDuration(file) {
   return parseFloat(out.trim()) || 0;
 }
 
+// تشابه نصّي بسيط: بيمسك فروق الحروف زي «مانسا» و«منسا»
+function lev(a, b) {
+  const m = a.length, n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[n];
+}
+function simRatio(a, b) {
+  const x = normForCheck(a), y = normForCheck(b);
+  if (!x || !y) return 0;
+  return 1 - lev(x, y) / Math.max(x.length, y.length);
+}
+
 // ---------- 1) بحث ----------
 async function stepResearch(job, E) {
   const A = 'researcher';
@@ -151,7 +172,7 @@ async function stepResearch(job, E) {
     return { title: p.title, url: p.fullurl || `https://ar.wikipedia.org/wiki/${encodeURIComponent(p.title)}`, extract: ext, score };
   }).sort((a, b) => b.score - a.score);
 
-  const isMain = (p) => norm(p.title) === norm(job.topic) || norm(job.topic).includes(norm(p.title));
+  const isMain = (p) => norm(p.title) === norm(job.topic) || norm(job.topic).includes(norm(p.title)) || simRatio(job.topic, p.title) >= 0.72;
   const thin = scored.filter((p) => p.extract.length < 220 && !isMain(p));
   for (const p of thin) E.chat(A, `صفحة «${p.title}» رجعت من غير ملخص كفاية، سيبتها.`);
 
@@ -160,7 +181,16 @@ async function stepResearch(job, E) {
     .filter((p) => p.extract.length >= 220 || isMain(p))
     .sort((a, b) => (isMain(b) ? 1 : 0) - (isMain(a) ? 1 : 0) || b.score - a.score)
     .slice(0, 2);
-  if (!chosen.some(isMain)) E.chat(A, 'مفيش مقالة بنفس اسم الموضوع، فهستند على أقرب مقالتين ليه.');
+  if (!chosen.some(isMain)) {
+    const best = scored[0];
+    const r = best ? simRatio(job.topic, best.title) : 0;
+    E.chat(A, `أقرب مقالة اسمها «${best ? best.title : '—'}» وتشابهها مع «${job.topic}» ${Math.round(r * 100)}٪.`);
+    if (r < 0.6) {
+      E.chat(A, 'المقالة مش مطابقة للموضوع المطلوب. مش هعمل فيديو عن موضوع تاني، فوقفت هنا.');
+      throw new Error('عنوان المقالة مش مطابق للموضوع');
+    }
+    E.chat(A, 'مفيش مقالة بنفس اسم الموضوع، فهستند على أقرب مقالة ليه (التشابه كفاية).');
+  }
   if (!chosen.length) {
     E.chat(A, 'الصفحات اللي لقيتها مفيهاش ملخص أقدر أستند عليه. مش هكتب حاجة من غير مصدر.');
     throw new Error('مفيش ملخص صالح في المصدر');
@@ -223,8 +253,16 @@ async function stepDraft(job, E, research) {
   }
 
   const scenes = [];
+  // قناة دم وذهب وثائقية: الفاتحة تفتح بتاريخ أو مكان من المصدر نفسه، مش بنداء للمشاهد
+  let hookText = `«${job.topic}» — تعالى نشوف الحكاية من الأول.`;
+  if (job.register === 'documentary') {
+    const dm = String(good[0].text).match(/(\d{1,4}\s*(?:ق\.?\s*م|قبل الميلاد|ميلادي|م\b))/);
+    hookText = dm
+      ? `«${job.topic}» — الحكاية من سنة ${dm[1].replace(/\s+/g, ' ').trim()}.`
+      : `«${job.topic}» — الحكاية زي ما المصادر سجلتها، من غير زيادة.`;
+  }
   scenes.push({
-    text: `«${job.topic}» — تعالى نشوف الحكاية من الأول.`,
+    text: hookText,
     kind: 'hook', cardTitle: job.topic, sourceTitle: null, sourceUrl: null, origin: null,
   });
   picked.forEach((s) => {
@@ -238,6 +276,16 @@ async function stepDraft(job, E, research) {
     kind: 'outro', cardTitle: 'من المصادر', sourceTitle: null, sourceUrl: null, origin: null,
   });
   scenes.forEach((s, i) => { s.index = i + 1; s.words = words(s.text); });
+
+    // عنوان الكارت لازم يتغير من مشهد لمشهد — التكرار بيكسر الفيديو
+  const titles = scenes.map((s) => (s.cardTitle || '').trim());
+  for (let i = 1; i < titles.length; i++) {
+    if (titles[i] && titles[i] === titles[i - 1]) {
+      const wordsArr = (scenes[i].text || '').split(/\s+/).filter((w) => w.length > 4);
+      scenes[i].cardTitle = (wordsArr.slice(0, 2).join(' ') || titles[i] + ' ' + (i + 1)).slice(0, 26);
+      E.chat(A, `عنوان الكارت مكرر في مشهد ${i + 1}، غيّرته لـ«${scenes[i].cardTitle}».`);
+    }
+  }
 
   const totalWords = scenes.reduce((a, s) => a + s.words, 0);
   E.chat(A, `مسودة أولى: ${scenes.length} مشاهد، ${totalWords} كلمة، حوالي ${Math.round(totalWords / WORDS_PER_SEC)} ثانية.`);
@@ -271,7 +319,9 @@ async function stepCritique(job, E, draft, research) {
   scenes.forEach((s, i) => {
     if (words(s.cardTitle) > 4) issues.push({ type: 'title_long', i });
   });
-  if (job.register === 'documentary' && /^(تعالى|هل تعرف|إيه|ايه|يلا)/.test(hook.text)) {
+  // الفاتحة بتبدأ باسم الموضوع بعد الشرطة، فبنفحص الجزء اللي بعدها
+  const hookBody = String(hook.text || '').split('—').slice(1).join('—').trim() || String(hook.text || '');
+  if (job.register === 'documentary' && /^(تعالى|هل تعرف|إيه|ايه|يلا|خد|شوف)/.test(hookBody)) {
     issues.push({ type: 'conversational_hook' });
   }
   const waw = scenes.filter((s) => s.kind === 'fact' && /^و/.test(s.text)).length;
@@ -398,7 +448,7 @@ async function stepCritique(job, E, draft, research) {
   fs.writeFileSync(path.join(job.dir, 'script', 'script.md'), scriptMd, 'utf8');
 
   E.status(A, 'done', 1);
-  return { scenes, totalWords, revisions, verifiedFacts: `${ok}/${facts.length}` };
+return { scenes, totalWords, revisions, verifiedFacts: `${ok}/${facts.length}` };
 }
 
 // ---------- 4) صور حقيقية ----------
@@ -615,10 +665,35 @@ async function stepImages(job, E, script) {
     }
   } catch (e) { /* الشبكة وقعت، نكمل بصور المقالات */ }
 
+  // لو الصور أقل من عدد المشاهد، نوسّع المصدر: كومنز بالعنوان الإنجليزي والموضوع
+  if (pool.length < (script.scenes.length + 2)) {
+    const extraQueries = [];
+    for (const src of (job.researchSources || []).slice(0, 2)) {
+      try {
+        const en = await enTitleFor(src.title);
+        if (en) extraQueries.push(en);
+      } catch (e) { /* مفيش نسخة إنجليزية */ }
+    }
+    extraQueries.push(job.topic);
+    for (const q of extraQueries) {
+      try {
+        const pages = await commonsSearch(q);
+        const used = new Set();
+        let added = 0;
+        for (const pg of pages) {
+          const one = pickFrom([pg], used);
+          if (one && !isBadStill(one)) { used.add(one.title); added += addAll([one], 'commons'); }
+        }
+        if (added) E.chat(A, `وسّعت المصدر: كومنز على «${q}» جاب ${added} صورة إضافية.`);
+      } catch (e) { /* نكمل */ }
+    }
+  }
+
   if (!pool.length) E.chat(A, 'مفيش صور خالص من المقالات ولا من كومنز، هكمّل بخلفيات بسيطة.');
   else E.chat(A, `عندي ${pool.length} صورة مجانية مرشحة. هطابق كل جملة بوصف كل صورة بالمعنى، مش بالكلمات المشتركة.`);
 
   const scenes = script.scenes;
+  for (let i = pool.length - 1; i >= 0; i--) if (isBadStill(pool[i])) pool.splice(i, 1);
   const byId = new Map(pool.map((p) => [p.title, p]));
 
   // المشاهد الوسطانية بس هي اللي بنطابقها؛ الفاتحة والخاتمة ليهم قاعدة تحريرية
@@ -629,7 +704,7 @@ async function stepImages(job, E, script) {
     try {
       const res = await runPy('match.py', {
         scenes: middle.map((i) => ({ text: scenes[i].text })),
-        candidates: pool.map((c) => ({ id: c.title, title: c.title, caption: c.caption || '', desc: c.desc || '' })),
+        candidates: pool.filter((c) => !isBadStill(c)).map((c) => ({ id: c.title, title: c.title, caption: c.caption || '', desc: c.desc || '' })),
         min_score: 0.3,
       });
       for (const a of (res.assign || [])) assignBy.set(middle[a.scene], { id: a.id, score: a.score });
@@ -640,7 +715,17 @@ async function stepImages(job, E, script) {
     }
   }
 
-  const cleanName = (t) => t.replace(/^(File|ملف):\s*/i, '').replace(/\.[a-z]{3,4}$/i, '').replace(/_/g, ' ');
+  // الخرايط والرسومات التوضيحية مش بتصلح خلفية لكارت فيه عنوان — بتبقى زحمة وغير مقروءة
+function isBadStill(c) {
+  // أغلفة الكتب والاسكانات والصفحات: عنوانها فيه كلمات بتدل على إنها ممسوحة/غلاف،
+  // وساعتها نص كبير بيبان فوق الكارت. (فلتر الكلمات اللاتيني كان بيرفض أغلب الصور، فاتشال.)
+  const title = String(c.title || '').replace(/^(File|ملف):\s*/i, '');
+  if (/(cover|couverture|book|livre|page|scan|planche|tome|edition|édition|atlas|carte|affiche|poster|stamp|banknote|manuscript|مخطوط|غلاف)/i.test(title)) return true;
+  const t = `${c.title || ''} ${c.caption || ''} ${c.desc || ''}`;
+  return /(map|maps|خريطة|خرائط|diagram|chart|plan of|atlas|locator|topograph|family tree|tree of|genealog|شجرة|سلسلة نسب|timeline|table|tableau chronologique|pedigree|coat of arms|شعار)/i.test(t);
+}
+
+const cleanName = (t) => t.replace(/^(File|ملف):\s*/i, '').replace(/\.[a-z]{3,4}$/i, '').replace(/_/g, ' ');
 
   const credits = [];
   const pickedSoFar = [];
@@ -656,7 +741,8 @@ async function stepImages(job, E, script) {
       picked = pool.find((p) => !usedTitles.has(p.title)) || null;
       if (picked) E.chat(A, `مشهد 1 (الفاتحة): «${cleanName(picked.title)}» — صورة المقالة الرئيسية.`);
     } else if (s.kind === 'outro') {
-      const prev = pickedSoFar[pickedSoFar.length - 1] || pool[0] || null;
+      const good = pickedSoFar.filter((p) => !isBadStill(p));
+      const prev = good[good.length - 1] || pickedSoFar[pickedSoFar.length - 1] || pool.find((p) => !isBadStill(p)) || null;
       if (prev) {
         picked = Object.assign({}, prev, { zoom: 1.25, shift: 0.18, reused: true });
         E.chat(A, 'مشهد الخاتمة: صورة قوية من الفيديو بكروب مختلف.');
@@ -822,6 +908,23 @@ async function stepVoice(job, E, script) {
   const scenes = script.scenes;
 
   const anyVoice = () => scenes.every((s, i) => findVoice(voiceDir, `scene-${pad2(i + 1)}`)) || !!findVoice(voiceDir, 'narration');
+
+  // وضع التسليم: القناة بتطلب صوت معيّن (زي Charon) الغرفة مش قادرة تطلّعه،
+  // فبنسلّم السطور للرئيس ونستنى الملفات بدل ما نطلّع صوت مختلف.
+  const cfg0 = voiceConfig(job);
+  if (cfg0.engine === 'handoff' && !anyVoice()) {
+    const wanted = cfg0.requiredVoice || 'صوت القناة';
+    const lines = scenes.map((s, i) => ({ n: i + 1, words: s.words, cardTitle: s.cardTitle, text: s.text }));
+    fs.writeFileSync(path.join(job.dir, 'script', 'narration-for-voice.txt'),
+      `الصوت المطلوب: ${wanted}\n\n` + lines.map((l) => `[${l.n}] ${l.text}`).join('\n\n') + '\n', 'utf8');
+    fs.writeFileSync(path.join(voiceDir, 'REQUEST.json'), JSON.stringify({ voice: wanted, scenes: lines, note: 'رجّع scene-01.mp3 … scene-0N.mp3 أو narration.mp3 في نفس المجلد' }, null, 2), 'utf8');
+    E.chat(A, `الصوت المطلوب للقناة «${wanted}» مش متاح جوه الغرفة، ومش هطلّع صوت مختلف عنه.`);
+    E.chat(A, `جهزت ${lines.length} سطر في script/narration-for-voice.txt وبعت الطلب للرئيس.`);
+    E.chat(A, 'لما الملفات ترجع في مجلد voice، اضغط «ركّب تاني» والفيديو يطلع بالصوت المطلوب.');
+    E.status(A, 'done', 1);
+    return { mode: 'waiting', durations: scenes.map((s) => Math.min(9, Math.max(2.6, estSec(s.words)))), audioPath: null, total: 0, wanted };
+  }
+
   let tts = null;
   if (!anyVoice()) {
     try {
@@ -1009,6 +1112,10 @@ async function runJob(job, E) {
   const images = await stepImages(job, E, script);
   await stepStills(job, E, script);
   const audio = await stepVoice(job, E, script);
+  if (audio.mode === 'waiting') {
+    E.result({ waiting: true, voice: audio.wanted, scenes: script.scenes.length, narration: 'script/narration-for-voice.txt' });
+    return { seconds: (Date.now() - t0) / 1000, waiting: true };
+  }
   const out = await stepEditor(job, E, script, audio);
   E.result(Object.assign(out, {
     sources: research.sources,

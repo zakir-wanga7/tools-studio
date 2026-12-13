@@ -21,6 +21,18 @@ data = {'id': job['id'], 'topic': job['topic'], 'status': job['status'], 'starte
         'output': out, 'events': events, 'runId': os.environ.get('GITHUB_RUN_ID', ''),
         'videoUrl': f'https://cdn.jsdelivr.net/gh/{repo}@main/docs/{rel}' if video_src.exists() else None}
 (docs / 'latest.json').write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+
+# نبلّغ الصفحة بالنتيجة على نفس القناة اللي بتقرأ منها (طلب واحد صغير، مفيش ميديا)
+channel = (os.environ.get('CHANNEL') or '').strip()
+if channel:
+    import urllib.request
+    payload = {'type': 'result', 'output': out, 'videoUrl': data['videoUrl'], 'at': int(__import__('time').time() * 1000)}
+    try:
+        req = urllib.request.Request(f'https://ntfy.sh/{channel}', data=json.dumps(payload, ensure_ascii=False).encode('utf-8'), method='POST')
+        urllib.request.urlopen(req, timeout=15).read()
+        print('notified channel')
+    except Exception as e:
+        print('notify failed:', e)
 # نسيبه آخر ٣ تشغيلات بس
 old = sorted(runs.glob('*.mp4'))
 for f in old[:-3]:

@@ -15,6 +15,10 @@
       "كليوباترا",
       "حمورابي",
       "الإسكندرية القديمة"
-    ]
+    ],
+    "voice": {
+      "engine": "handoff",
+      "requiredVoice": "Charon"
+    }
   }
 }
