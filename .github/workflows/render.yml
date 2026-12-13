@@ -1,0 +1,43 @@
+name: render
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: 'الموضوع'
+        required: true
+        type: string
+  repository_dispatch:
+    types: [render]
+permissions:
+  contents: write
+concurrency:
+  group: render
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: أدوات النظام
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-extra fonts-dejavu-core
+      - name: مكتبات بايثون
+        run: pip3 install --quiet --break-system-packages pillow edge-tts fastembed
+      - name: تشغيل الغرفة
+        env:
+          TOPIC: ${{ github.event.inputs.topic || github.event.client_payload.topic }}
+        run: node run-job.js "$TOPIC"
+      - name: نشر النتيجة
+        run: python3 .github/publish.py
+      - name: حفظ
+        run: |
+          git config user.name "tools-room"
+          git config user.email "tools-room@users.noreply.github.com"
+          git add -A docs
+          git commit -m "run: ${GITHUB_RUN_ID} [skip ci]" || echo "nothing to commit"
+          git push
