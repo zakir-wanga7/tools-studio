@@ -74,6 +74,8 @@ jobs:
           CHANNEL: ${{ needs.pick.outputs.channel }}
         run: node run-job.js "$TOPIC"
       - name: نشر النتيجة
+        env:
+          CHANNEL: ${{ needs.pick.outputs.channel }}
         run: python3 .github/publish.py
       - name: حفظ
         run: |
