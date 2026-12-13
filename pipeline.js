@@ -898,6 +898,23 @@ async function stepVoice(job, E, script) {
   const scenes = script.scenes;
 
   const anyVoice = () => scenes.every((s, i) => findVoice(voiceDir, `scene-${pad2(i + 1)}`)) || !!findVoice(voiceDir, 'narration');
+
+  // وضع التسليم: القناة بتطلب صوت معيّن (زي Charon) الغرفة مش قادرة تطلّعه،
+  // فبنسلّم السطور للرئيس ونستنى الملفات بدل ما نطلّع صوت مختلف.
+  const cfg0 = voiceConfig(job);
+  if (cfg0.engine === 'handoff' && !anyVoice()) {
+    const wanted = cfg0.requiredVoice || 'صوت القناة';
+    const lines = scenes.map((s, i) => ({ n: i + 1, words: s.words, cardTitle: s.cardTitle, text: s.text }));
+    fs.writeFileSync(path.join(job.dir, 'script', 'narration-for-voice.txt'),
+      `الصوت المطلوب: ${wanted}\n\n` + lines.map((l) => `[${l.n}] ${l.text}`).join('\n\n') + '\n', 'utf8');
+    fs.writeFileSync(path.join(voiceDir, 'REQUEST.json'), JSON.stringify({ voice: wanted, scenes: lines, note: 'رجّع scene-01.mp3 … scene-0N.mp3 أو narration.mp3 في نفس المجلد' }, null, 2), 'utf8');
+    E.chat(A, `الصوت المطلوب للقناة «${wanted}» مش متاح جوه الغرفة، ومش هطلّع صوت مختلف عنه.`);
+    E.chat(A, `جهزت ${lines.length} سطر في script/narration-for-voice.txt وبعت الطلب للرئيس.`);
+    E.chat(A, 'لما الملفات ترجع في مجلد voice، اضغط «ركّب تاني» والفيديو يطلع بالصوت المطلوب.');
+    E.status(A, 'done', 1);
+    return { mode: 'waiting', durations: scenes.map((s) => Math.min(9, Math.max(2.6, estSec(s.words)))), audioPath: null, total: 0, wanted };
+  }
+
   let tts = null;
   if (!anyVoice()) {
     try {
@@ -1085,6 +1102,10 @@ async function runJob(job, E) {
   const images = await stepImages(job, E, script);
   await stepStills(job, E, script);
   const audio = await stepVoice(job, E, script);
+  if (audio.mode === 'waiting') {
+    E.result({ waiting: true, voice: audio.wanted, scenes: script.scenes.length, narration: 'script/narration-for-voice.txt' });
+    return { seconds: (Date.now() - t0) / 1000, waiting: true };
+  }
   const out = await stepEditor(job, E, script, audio);
   E.result(Object.assign(out, {
     sources: research.sources,
