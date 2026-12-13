@@ -54,6 +54,18 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-noto-extra fonts-dejavu-core
+      - name: خطوط عربية
+        run: |
+          sudo mkdir -p /usr/share/fonts/truetype/noto
+          for f in NotoKufiArabic-Black NotoSansArabic-Medium NotoSansArabic-Regular; do
+            if [ ! -s "/usr/share/fonts/truetype/noto/$f.ttf" ]; then
+              fam="${f%%-*}"
+              sudo curl -sL -o "/usr/share/fonts/truetype/noto/$f.ttf" \
+                "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/$fam/hinted/ttf/$f.ttf"
+            fi
+          done
+          sudo fc-cache -f >/dev/null || true
+          ls -l /usr/share/fonts/truetype/noto/ | grep -i "kufi\|sansarabic"
       - name: مكتبات بايثون
         run: pip3 install --quiet --break-system-packages pillow edge-tts fastembed
       - name: تشغيل الغرفة
