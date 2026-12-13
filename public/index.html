@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>غرفة الأدوات</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <div class="logo">✦</div>
+      <div>
+        <h1>غرفة الأدوات</h1>
+        <p>مكتب فيه أدوات بتشتغل وتتناقش… والناتج فيديو</p>
+      </div>
+    </div>
+    <div class="topside">
+      <button class="btn2" id="addbtn" type="button">+ ضيف أداة</button>
+      <div class="state" id="state"><span class="dot"></span><span id="statetext">جاهزة</span></div>
+    </div>
+  </header>
+
+  <form class="toolform" id="toolform" hidden>
+    <input id="tname" placeholder="اسم الأداة (مثال: Muse)" autocomplete="off">
+    <input id="trole" placeholder="بتعمل إيه؟ (مثال: تخطيط أفكار الفيديو)" autocomplete="off">
+    <input id="tlink" placeholder="لينك أو عنوان API (اختياري)" autocomplete="off">
+    <button type="submit">ضيف</button>
+    <button type="button" class="ghost" id="tcancel">إلغاء</button>
+  </form>
+
+  <form class="composer" id="composer">
+    <select id="channel" title="القناة"></select>
+    <input id="topic" placeholder="اكتب فكرة أو موضوع… أو سيبها فاضية والقناة تختار" autocomplete="off">
+    <button id="go" type="submit">ابدأ</button>
+  </form>
+
+  <section class="room" id="room">
+    <div class="scene" id="scene">
+      <svg id="roomsvg" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div class="actors" id="actors"></div>
+      <div class="plates" id="plates"></div>
+    </div>
+  </section>
+
+  <section class="panel vpanel" id="vcards" hidden></section>
+
+  <main class="grid">
+    <section class="panel chat">
+      <div class="panel-h"><h2>شات الأدوات</h2><span class="muted" id="chatcount"></span></div>
+      <div class="msgs" id="msgs"></div>
+    </section>
+    <aside class="panel out">
+      <div class="panel-h"><h2>المخرج</h2><span class="muted" id="outstate"></span></div>
+      <div class="outbody" id="outbody"></div>
+    </aside>
+  </main>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>
