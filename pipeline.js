@@ -655,6 +655,30 @@ async function stepImages(job, E, script) {
     }
   } catch (e) { /* الشبكة وقعت، نكمل بصور المقالات */ }
 
+  // لو الصور أقل من عدد المشاهد، نوسّع المصدر: كومنز بالعنوان الإنجليزي والموضوع
+  if (pool.length < (script.scenes.length + 2)) {
+    const extraQueries = [];
+    for (const src of (job.researchSources || []).slice(0, 2)) {
+      try {
+        const en = await enTitleFor(src.title);
+        if (en) extraQueries.push(en);
+      } catch (e) { /* مفيش نسخة إنجليزية */ }
+    }
+    extraQueries.push(job.topic);
+    for (const q of extraQueries) {
+      try {
+        const pages = await commonsSearch(q);
+        const used = new Set();
+        let added = 0;
+        for (const pg of pages) {
+          const one = pickFrom([pg], used);
+          if (one && !isBadStill(one)) { used.add(one.title); added += addAll([one], 'commons'); }
+        }
+        if (added) E.chat(A, `وسّعت المصدر: كومنز على «${q}» جاب ${added} صورة إضافية.`);
+      } catch (e) { /* نكمل */ }
+    }
+  }
+
   if (!pool.length) E.chat(A, 'مفيش صور خالص من المقالات ولا من كومنز، هكمّل بخلفيات بسيطة.');
   else E.chat(A, `عندي ${pool.length} صورة مجانية مرشحة. هطابق كل جملة بوصف كل صورة بالمعنى، مش بالكلمات المشتركة.`);
 
