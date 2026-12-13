@@ -112,6 +112,27 @@ async function mediaDuration(file) {
   return parseFloat(out.trim()) || 0;
 }
 
+// تشابه نصّي بسيط: بيمسك فروق الحروف زي «مانسا» و«منسا»
+function lev(a, b) {
+  const m = a.length, n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[n];
+}
+function simRatio(a, b) {
+  const x = normForCheck(a), y = normForCheck(b);
+  if (!x || !y) return 0;
+  return 1 - lev(x, y) / Math.max(x.length, y.length);
+}
+
 // ---------- 1) بحث ----------
 async function stepResearch(job, E) {
   const A = 'researcher';
@@ -151,7 +172,7 @@ async function stepResearch(job, E) {
     return { title: p.title, url: p.fullurl || `https://ar.wikipedia.org/wiki/${encodeURIComponent(p.title)}`, extract: ext, score };
   }).sort((a, b) => b.score - a.score);
 
-  const isMain = (p) => norm(p.title) === norm(job.topic) || norm(job.topic).includes(norm(p.title));
+  const isMain = (p) => norm(p.title) === norm(job.topic) || norm(job.topic).includes(norm(p.title)) || simRatio(job.topic, p.title) >= 0.72;
   const thin = scored.filter((p) => p.extract.length < 220 && !isMain(p));
   for (const p of thin) E.chat(A, `صفحة «${p.title}» رجعت من غير ملخص كفاية، سيبتها.`);
 
@@ -160,7 +181,16 @@ async function stepResearch(job, E) {
     .filter((p) => p.extract.length >= 220 || isMain(p))
     .sort((a, b) => (isMain(b) ? 1 : 0) - (isMain(a) ? 1 : 0) || b.score - a.score)
     .slice(0, 2);
-  if (!chosen.some(isMain)) E.chat(A, 'مفيش مقالة بنفس اسم الموضوع، فهستند على أقرب مقالتين ليه.');
+  if (!chosen.some(isMain)) {
+    const best = scored[0];
+    const r = best ? simRatio(job.topic, best.title) : 0;
+    E.chat(A, `أقرب مقالة اسمها «${best ? best.title : '—'}» وتشابهها مع «${job.topic}» ${Math.round(r * 100)}٪.`);
+    if (r < 0.6) {
+      E.chat(A, 'المقالة مش مطابقة للموضوع المطلوب. مش هعمل فيديو عن موضوع تاني، فوقفت هنا.');
+      throw new Error('عنوان المقالة مش مطابق للموضوع');
+    }
+    E.chat(A, 'مفيش مقالة بنفس اسم الموضوع، فهستند على أقرب مقالة ليه (التشابه كفاية).');
+  }
   if (!chosen.length) {
     E.chat(A, 'الصفحات اللي لقيتها مفيهاش ملخص أقدر أستند عليه. مش هكتب حاجة من غير مصدر.');
     throw new Error('مفيش ملخص صالح في المصدر');
