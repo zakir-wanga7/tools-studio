@@ -1,0 +1,13 @@
+[
+  {
+    "id": "muse",
+    "name": "Muse",
+    "role": "تخطيط أفكار وسكربتات",
+    "emoji": "🧩",
+    "connection": {
+      "type": "manual",
+      "link": "https://muse.ai/"
+    },
+    "addedAt": "2026-12-12T13:39:51.275Z"
+  }
+]
