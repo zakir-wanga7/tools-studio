@@ -10,7 +10,7 @@ const id = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) + '-gh';
 const dir = path.join(__dirname, 'jobs', id);
 fs.mkdirSync(dir, { recursive: true });
 const events = [];
-const job = { id, topic, status: 'running', createdAt: Date.now(), startedAt: Date.now(), events, agents: {}, output: {} };
+const job = { id, topic, dir, status: 'running', createdAt: Date.now(), startedAt: Date.now(), events, agents: {}, output: {} };
 for (const k of Object.keys(AGENTS)) job.agents[k] = { status: 'idle', progress: 0 };
 
 function save() {
