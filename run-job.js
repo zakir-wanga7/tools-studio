@@ -17,13 +17,32 @@ function save() {
   fs.writeFileSync(path.join(dir, 'events.json'), JSON.stringify(events), 'utf8');
   fs.writeFileSync(path.join(dir, 'job.json'), JSON.stringify(job, null, 1), 'utf8');
 }
+const CH = (process.env.CHANNEL || '').trim();
+const NTFY = process.env.NTFY || 'https://ntfy.sh';
+let pending = null, sending = false;
+async function pub(ev) {
+  if (!CH) return;
+  pending = ev;
+  if (sending) return;
+  sending = true;
+  while (pending) {
+    const e = pending; pending = null;
+    try {
+      await fetch(`${NTFY}/${CH}`, { method: 'POST', body: JSON.stringify(e), headers: { 'Content-Type': 'text/plain' } });
+    } catch (err) { /* الشبكة وقعت، نكمل الشغل */ }
+    await new Promise((r) => setTimeout(r, 800));
+  }
+  sending = false;
+}
+async function drain() { for (let i = 0; i < 40 && (sending || pending); i++) await new Promise((r) => setTimeout(r, 250)); }
+
 const E = {
-  chat: (a, t) => { events.push({ type: 'chat', agent: a, text: t, at: Date.now() }); console.log(`${a}: ${t}`); save(); },
-  status: (a, s, p) => { job.agents[a] = { status: s, progress: p }; events.push({ type: 'status', agent: a, status: s, progress: p, at: Date.now() }); save(); },
-  system: (t) => { events.push({ type: 'system', text: t, at: Date.now() }); console.log(`== ${t}`); save(); },
+  chat: (a, t) => { const ev = { type: 'chat', agent: a, text: t, at: Date.now() }; events.push(ev); console.log(`${a}: ${t}`); save(); pub(ev); },
+  status: (a, s, p) => { job.agents[a] = { status: s, progress: p }; const ev = { type: 'status', agent: a, status: s, progress: p, at: Date.now() }; events.push(ev); save(); pub(ev); },
+  system: (t) => { const ev = { type: 'system', text: t, at: Date.now() }; events.push(ev); console.log(`== ${t}`); save(); pub(ev); },
   result: (o) => { Object.assign(job.output, o); },
 };
 
 runJob(job, E)
-  .then((r) => { job.status = 'done'; job.seconds = r.seconds; save(); console.log('DONE', r.seconds); })
-  .catch((e) => { job.status = 'error'; job.error = e.message; save(); console.error('FAIL', e.message); process.exit(1); });
+  .then(async (r) => { job.status = 'done'; job.seconds = r.seconds; save(); pub({ type: 'done', status: 'done' }); await drain(); console.log('DONE', r.seconds); })
+  .catch(async (e) => { job.status = 'error'; job.error = e.message; save(); pub({ type: 'done', status: 'error', error: e.message }); await drain(); console.error('FAIL', e.message); process.exit(1); });
