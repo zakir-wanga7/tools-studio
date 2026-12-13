@@ -654,7 +654,7 @@ async function stepImages(job, E, script) {
   // الخرايط والرسومات التوضيحية مش بتصلح خلفية لكارت فيه عنوان — بتبقى زحمة وغير مقروءة
 function isBadStill(c) {
   const t = `${c.title || ''} ${c.caption || ''} ${c.desc || ''}`;
-  return /(map|maps|خريطة|خرائط|diagram|chart|plan of|atlas|locator|topograph)/i.test(t);
+  return /(map|maps|خريطة|خرائط|diagram|chart|plan of|atlas|locator|topograph|family tree|tree of|genealog|شجرة|سلسلة نسب|timeline|table|tableau chronologique|pedigree|coat of arms|شعار)/i.test(t);
 }
 
 const cleanName = (t) => t.replace(/^(File|ملف):\s*/i, '').replace(/\.[a-z]{3,4}$/i, '').replace(/_/g, ' ');
@@ -673,7 +673,8 @@ const cleanName = (t) => t.replace(/^(File|ملف):\s*/i, '').replace(/\.[a-z]{3
       picked = pool.find((p) => !usedTitles.has(p.title)) || null;
       if (picked) E.chat(A, `مشهد 1 (الفاتحة): «${cleanName(picked.title)}» — صورة المقالة الرئيسية.`);
     } else if (s.kind === 'outro') {
-      const prev = pickedSoFar[pickedSoFar.length - 1] || pool[0] || null;
+      const good = pickedSoFar.filter((p) => !isBadStill(p));
+      const prev = good[good.length - 1] || pickedSoFar[pickedSoFar.length - 1] || pool.find((p) => !isBadStill(p)) || null;
       if (prev) {
         picked = Object.assign({}, prev, { zoom: 1.25, shift: 0.18, reused: true });
         E.chat(A, 'مشهد الخاتمة: صورة قوية من الفيديو بكروب مختلف.');
