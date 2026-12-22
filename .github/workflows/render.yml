@@ -10,6 +10,10 @@ on:
         description: 'قناة البث (ntfy)'
         required: false
         type: string
+      code:
+        description: 'كود الدخول'
+        required: false
+        type: string
   repository_dispatch:
     types: [render]
   schedule:
@@ -32,8 +36,16 @@ jobs:
         env:
           IN_TOPIC: ${{ github.event.inputs.topic || github.event.client_payload.topic }}
           IN_CHANNEL: ${{ github.event.inputs.channel || github.event.client_payload.channel }}
+          IN_CODE: ${{ github.event.inputs.code || github.event.client_payload.code }}
+          CODE_HASH: ${{ secrets.ROOM_CODE_HASH }}
         run: |
           if [ -n "$IN_TOPIC" ]; then
+            want=$(printf '%s' "$IN_CODE" | sha256sum | cut -d' ' -f1)
+            if [ -z "$CODE_HASH" ] || [ "$want" != "$CODE_HASH" ]; then
+              echo "كود الدخول غلط أو ناقص — مفيش تشغيل"
+              echo "go=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             echo "go=true" >> "$GITHUB_OUTPUT"
             echo "topic=$IN_TOPIC" >> "$GITHUB_OUTPUT"
             echo "channel=${IN_CHANNEL:-tools-room-live}" >> "$GITHUB_OUTPUT"
@@ -75,9 +87,7 @@ jobs:
           V=https://huggingface.co/rhasspy/piper-voices/resolve/main/ar/ar_JO/kareem/medium
           curl -sL -o "$HOME/piper/voices/ar_JO-kareem-medium.onnx" "$V/ar_JO-kareem-medium.onnx"
           curl -sL -o "$HOME/piper/voices/ar_JO-kareem-medium.onnx.json" "$V/ar_JO-kareem-medium.onnx.json"
-          printf '#!/bin/sh\nexec python3 -m piper "$@"\n' > "$HOME/piper/piper"
-          chmod +x "$HOME/piper/piper"
-          echo "مرحبا، ده اختبار للصوت" | "$HOME/piper/piper" --model "$HOME/piper/voices/ar_JO-kareem-medium.onnx" --output_file /tmp/piper-test.wav
+          echo "مرحبا، ده اختبار للصوت" | python3 -m piper -m "$HOME/piper/voices/ar_JO-kareem-medium.onnx" -f /tmp/piper-test.wav
           ls -l "$HOME/piper/voices" /tmp/piper-test.wav
       - name: تشغيل الغرفة
         env:
