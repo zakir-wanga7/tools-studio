@@ -1,9 +1,9 @@
 {
-  "engine": "piper",
+  "engine": "edge",
   "requiredVoice": "Charon",
-  "fallbackEngine": "edge",
-  "voice": "piper:ar_JO-kareem-medium",
+  "fallbackEngine": "piper",
+  "voice": "ar-EG-ShakirNeural",
   "rate": "-4%",
   "pitch": "-2Hz",
-  "note": "piper:<name> = TTS محلي أوفلاين من غير حساب ولا مفتاح. edge = TTS من الشبكة."
+  "note": "edge = ar-EG-ShakirNeural (مصري) بثلاث محاولات. لو وقع، Piper محلي ar_JO-kareem-medium."
 }
