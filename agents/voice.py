@@ -2,15 +2,17 @@
 """التعليق الصوتي.
 
 بياخد من الـstdin:
-  {"outDir":"...","voice":"ar-EG-ShakirNeural","rate":"-4%","pitch":"-2Hz",
+  {"outDir":"...","voice":"piper:ar_JO-kareem-medium","rate":"-4%","pitch":"-2Hz",
    "scenes":[{"n":1,"text":"..."}]}
 
 وبيرجّع على الـstdout:
   {"voice":"...","files":[{"n":1,"file":"scene-01.mp3","duration":8.4}],"total":42.1,"mode":"scene"}
 
-بيستخدم edge-tts: مجاني، من غير حساب ومن غير مفتاح ومن غير كارت.
-لو الشبكة أو الخدمة وقعت، بيطلع بكوود 1 وبيرجّع رسالة واضحة، والغرفة بتكمّل
-بنسخة صامتة + السكربت جاهز للتسجيل بدل ما تقف.
+محرّكان:
+  piper:<اسم الصوت> = TTS محلي (Piper) — أوفلاين، من غير حساب ولا مفتاح ولا كارت.
+  أي اسم تاني     = edge-tts (مجاني برضه، بس محتاج شبكة).
+
+لو Piper وقع بنجرّب edge، ولو الاتنين وقعوا بنرجّع خطأ واضح والغرفة بتكمّل بنسخة صامتة.
 """
 
 import asyncio
@@ -20,6 +22,9 @@ import subprocess
 import sys
 
 MAX_TRIES = 3
+
+PIPER_DIR = os.environ.get("PIPER_DIR", os.path.join(os.path.expanduser("~"), "piper"))
+PIPER_VOICES = os.environ.get("PIPER_VOICES", os.path.join(PIPER_DIR, "voices"))
 
 
 def duration(path):
@@ -31,6 +36,33 @@ def duration(path):
         return round(float(out), 2)
     except ValueError:
         return 0.0
+
+
+def piper_say(text, name, out_path):
+    model = os.path.join(PIPER_VOICES, name + ".onnx")
+    if not os.path.exists(model):
+        raise RuntimeError(f"مفيش موديل Piper اسمه {name} في {PIPER_VOICES}")
+    bin_path = os.path.join(PIPER_DIR, "piper")
+    if not os.path.exists(bin_path):
+        raise RuntimeError(f"مفيش Piper في {PIPER_DIR}")
+    wav = out_path + ".wav"
+    env = dict(os.environ)
+    env["LD_LIBRARY_PATH"] = PIPER_DIR + ((":" + env["LD_LIBRARY_PATH"]) if env.get("LD_LIBRARY_PATH") else "")
+    r = subprocess.run(
+        ["./piper", "--model", model, "--output_file", wav],
+        input=text, text=True, capture_output=True, cwd=PIPER_DIR, env=env,
+    )
+    if r.returncode != 0 or not os.path.exists(wav) or os.path.getsize(wav) < 2000:
+        tail = (r.stderr or r.stdout or "")[-300:]
+        raise RuntimeError(f"Piper فشل: {tail}")
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-codec:a", "libmp3lame", "-q:a", "4", out_path],
+        check=True,
+    )
+    try:
+        os.remove(wav)
+    except OSError:
+        pass
 
 
 async def synth(text, voice, out_path, rate, pitch):
@@ -67,15 +99,30 @@ def main():
     scenes = data.get("scenes") or []
     os.makedirs(out_dir, exist_ok=True)
 
+    engine = "edge"
+    name = voice
+    if voice.startswith("piper:"):
+        engine = "piper"
+        name = voice.split(":", 1)[1]
+
     files = []
+    used = engine
     for s in scenes:
         n = int(s["n"])
         path = os.path.join(out_dir, f"scene-{n:02d}.mp3")
-        asyncio.run(synth(s["text"], voice, path, rate, pitch))
+        if engine == "piper":
+            try:
+                piper_say(s["text"], name, path)
+            except Exception as e:  # noqa: BLE001
+                print(f"Piper مش شغال ({e}) — بجرّب edge-tts", file=sys.stderr)
+                asyncio.run(synth(s["text"], "ar-EG-ShakirNeural", path, rate, pitch))
+                used = "edge"
+        else:
+            asyncio.run(synth(s["text"], name, path, rate, pitch))
         files.append({"n": n, "file": os.path.basename(path), "duration": duration(path)})
 
     total = round(sum(f["duration"] for f in files), 2)
-    json.dump({"voice": voice, "mode": "scene", "files": files, "total": total}, sys.stdout, ensure_ascii=False)
+    json.dump({"voice": voice, "engine": used, "mode": "scene", "files": files, "total": total}, sys.stdout, ensure_ascii=False)
 
 
 if __name__ == "__main__":
