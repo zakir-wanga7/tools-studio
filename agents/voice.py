@@ -23,7 +23,7 @@ import sys
 
 MAX_TRIES = 3
 
-PIPER_DIR = os.environ.get("PIPER_DIR", os.path.join(os.path.expanduser("~"), "piper"))
+PIPER_DIR = os.environ.get("PIPER_DIR", os.path.join(os.path.expanduser("~"), "piper"))  # مجلد الموديلات
 PIPER_VOICES = os.environ.get("PIPER_VOICES", os.path.join(PIPER_DIR, "voices"))
 
 
@@ -42,15 +42,10 @@ def piper_say(text, name, out_path):
     model = os.path.join(PIPER_VOICES, name + ".onnx")
     if not os.path.exists(model):
         raise RuntimeError(f"مفيش موديل Piper اسمه {name} في {PIPER_VOICES}")
-    bin_path = os.path.join(PIPER_DIR, "piper")
-    if not os.path.exists(bin_path):
-        raise RuntimeError(f"مفيش Piper في {PIPER_DIR}")
     wav = out_path + ".wav"
-    env = dict(os.environ)
-    env["LD_LIBRARY_PATH"] = PIPER_DIR + ((":" + env["LD_LIBRARY_PATH"]) if env.get("LD_LIBRARY_PATH") else "")
     r = subprocess.run(
-        ["./piper", "--model", model, "--output_file", wav],
-        input=text, text=True, capture_output=True, cwd=PIPER_DIR, env=env,
+        [sys.executable, "-m", "piper", "-m", model, "-f", wav],
+        input=text, text=True, capture_output=True,
     )
     if r.returncode != 0 or not os.path.exists(wav) or os.path.getsize(wav) < 2000:
         tail = (r.stderr or r.stdout or "")[-300:]
@@ -86,7 +81,7 @@ async def synth(text, voice, out_path, rate, pitch):
             last = RuntimeError("ملف صوت فاضي")
         except Exception as e:  # noqa: BLE001
             last = e
-        await asyncio.sleep(1.5 * (attempt + 1))
+        await asyncio.sleep(20)
     raise RuntimeError(f"التوليد فشل: {last}")
 
 
@@ -105,6 +100,8 @@ def main():
         engine = "piper"
         name = voice.split(":", 1)[1]
 
+    piper_fallback = os.environ.get("PIPER_VOICE", "ar_JO-kareem-medium")
+
     files = []
     used = engine
     for s in scenes:
@@ -118,7 +115,13 @@ def main():
                 asyncio.run(synth(s["text"], "ar-EG-ShakirNeural", path, rate, pitch))
                 used = "edge"
         else:
-            asyncio.run(synth(s["text"], name, path, rate, pitch))
+            # edge الأول (صوت مصري)، ولو وقع بعد ٣ محاولات بنرجع لـPiper
+            try:
+                asyncio.run(synth(s["text"], name, path, rate, pitch))
+            except Exception as e:  # noqa: BLE001
+                print(f"edge فشل ({e}) — برجع لـPiper", file=sys.stderr)
+                piper_say(s["text"], piper_fallback, path)
+                used = "piper"
         files.append({"n": n, "file": os.path.basename(path), "duration": duration(path)})
 
     total = round(sum(f["duration"] for f in files), 2)
