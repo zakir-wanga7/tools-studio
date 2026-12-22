@@ -1,9 +1,9 @@
 {
-  "engine": "handoff",
+  "engine": "edge",
   "requiredVoice": "Charon",
   "fallbackEngine": "edge",
   "voice": "ar-EG-ShakirNeural",
   "rate": "-4%",
   "pitch": "-2Hz",
-  "note": "handoff = الغرفة بتطلب النطق بصوت القناة من الرئيس وتركّب لما يوصل. edge = توليد داخلي (صوت مختلف)."
+  "note": "edge = internal TTS (ar-EG-ShakirNeural). handoff = wait for the channel voice files."
 }
