@@ -70,15 +70,15 @@ jobs:
         run: pip3 install --quiet --break-system-packages pillow edge-tts fastembed
       - name: صوت محلي (Piper)
         run: |
+          pip3 install --quiet --break-system-packages piper-tts
           mkdir -p "$HOME/piper/voices"
-          curl -sL -o /tmp/piper.tar.gz https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz
-          tar xzf /tmp/piper.tar.gz -C "$HOME"
           V=https://huggingface.co/rhasspy/piper-voices/resolve/main/ar/ar_JO/kareem/medium
           curl -sL -o "$HOME/piper/voices/ar_JO-kareem-medium.onnx" "$V/ar_JO-kareem-medium.onnx"
           curl -sL -o "$HOME/piper/voices/ar_JO-kareem-medium.onnx.json" "$V/ar_JO-kareem-medium.onnx.json"
-          test -x "$HOME/piper/piper" && ls -l "$HOME/piper/voices"
+          printf '#!/bin/sh\nexec python3 -m piper "$@"\n' > "$HOME/piper/piper"
+          chmod +x "$HOME/piper/piper"
           echo "مرحبا، ده اختبار للصوت" | "$HOME/piper/piper" --model "$HOME/piper/voices/ar_JO-kareem-medium.onnx" --output_file /tmp/piper-test.wav
-          ls -l /tmp/piper-test.wav
+          ls -l "$HOME/piper/voices" /tmp/piper-test.wav
       - name: تشغيل الغرفة
         env:
           TOPIC: ${{ needs.pick.outputs.topic }}
