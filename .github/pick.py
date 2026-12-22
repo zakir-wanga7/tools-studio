@@ -1,8 +1,17 @@
-import json, os, pathlib, urllib.request
+import hashlib, json, os, pathlib, urllib.request
 
 REQ = os.environ.get('REQ_TOPIC', 'tools-room-req-zakir7')
+CODE_HASH = (os.environ.get('CODE_HASH') or '').strip().lower()
 root = pathlib.Path(__file__).resolve().parent.parent
 seen_path = root / 'docs' / 'seen.json'
+
+
+def code_ok(code):
+    if not CODE_HASH:
+        return False
+    return hashlib.sha256((code or '').strip().encode('utf-8')).hexdigest() == CODE_HASH
+
+
 seen = []
 if seen_path.exists():
     try:
@@ -31,6 +40,9 @@ for line in lines:
         continue
     topic = (payload.get('topic') or '').strip()
     if not topic:
+        continue
+    if not code_ok(payload.get('code')):
+        print('رفضت طلب من غير كود صح:', m.get('id'))
         continue
     req = {'id': m['id'], 'topic': topic, 'channel': payload.get('channel') or 'tools-room-live'}
     break
