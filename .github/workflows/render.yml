@@ -40,8 +40,11 @@ jobs:
           CODE_HASH: ${{ secrets.ROOM_CODE_HASH }}
         run: |
           if [ -n "$IN_TOPIC" ]; then
-            # الكود ممكن ييجي في الخانة المخصصة أو جوّه خانة القناة (channel|code)
+            # الكود ممكن ييجي في خانة مخصصة، أو جوّه الموضوع بين ⟦ ⟧، أو بعد | في القناة
+            RAW_TOPIC="$IN_TOPIC"
+            IN_CODE="${IN_CODE:-$(printf '%s' "$RAW_TOPIC" | sed -n 's/.*⟦\(.*\)⟧.*/\1/p')}"
             IN_CODE="${IN_CODE:-${IN_CHANNEL##*|}}"
+            IN_TOPIC="${RAW_TOPIC%% ⟦*}"
             want=$(printf '%s' "$IN_CODE" | sha256sum | cut -d' ' -f1)
             if [ -z "$CODE_HASH" ] || [ "$want" != "$CODE_HASH" ]; then
               echo "كود الدخول غلط أو ناقص — مفيش تشغيل"
